@@ -1,5 +1,6 @@
 import { toolInputSchemas, toolNames, type ToolName } from "./schemas.js";
 import type { CanvasNode, CanvasSnapshot } from "./types.js";
+import { CanvasNodeType } from "../schema/canvas.js";
 
 export function isToolName(name: unknown): name is ToolName {
     return typeof name === "string" && toolNames.includes(name as ToolName);
@@ -21,7 +22,7 @@ export function compactCanvasState(state: CanvasSnapshot, input: StateFilter = {
         && (!input.types || input.types.includes(node.type))
         && (!input.selectedOnly || selected.has(node.id))
         && (input.groupId === undefined || node.metadata?.groupId === input.groupId)
-        && (!keyword || [node.title, node.type === "text" ? node.metadata?.content : undefined].some((value) => typeof value === "string" && value.toLowerCase().includes(keyword))));
+        && (!keyword || [node.title, node.type === CanvasNodeType.Text || node.type === CanvasNodeType.PromptEnhancement ? node.metadata?.content : undefined].some((value) => typeof value === "string" && value.toLowerCase().includes(keyword))));
     const nodes = matched.slice(input.offset ?? 0, (input.offset ?? 0) + STATE_NODE_LIMIT);
     const ids = new Set(nodes.map((node) => node.id));
     return {
@@ -52,7 +53,7 @@ function compactNodes(nodes: CanvasNode[], allNodes: CanvasNode[], detail = fals
     }
     return nodes.map((node) => {
         const data = node.metadata ?? {};
-        const content = node.type === "text" ? data.content as string | undefined : undefined;
+        const content = node.type === CanvasNodeType.Text || node.type === CanvasNodeType.PromptEnhancement ? data.content as string | undefined : undefined;
         const truncated = !detail && content !== undefined && content.length > 240;
         const keys = detail
             ? ["status", "groupId", "generationType", "model", "reasoningEffort", "size", "quality", "background", "count", "textCount", "seconds", "vquality", "generateAudio", "watermark", "videoMode", "audioVoice", "audioFormat", "audioSpeed", "audioInstructions", "naturalWidth", "naturalHeight", "durationMs", "mimeType", "storageKey", "primaryImageId", "primaryTextId", "freeResize", "fontSize"]

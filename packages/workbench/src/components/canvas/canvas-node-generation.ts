@@ -128,6 +128,11 @@ export function buildNodeGenerationInputs(nodeId: string, nodes: readonly Readon
     });
 }
 
+export function getPromptEnhancementInput(nodeId: string, nodes: readonly ReadonlyCanvasNode[], connections: readonly ReadonlyCanvasConnection[], mode: "render" | "execute", binding: ScopeBinding) {
+    const texts = flattenGenerationInputs(buildNodeGenerationInputs(nodeId, nodes, connections, mode, binding)).filter((item) => item.text?.trim());
+    return { prompt: texts.map((item) => item.text).join("\n\n"), signal: AbortSignal.any(texts.map((item) => item.signal)) };
+}
+
 function flattenGenerationInputs(inputs: NodeGenerationInput[]) {
     const resources = inputs.flatMap((input) => (input.type === "group" ? input.children : [input]));
     return [...new Map(resources.map((input) => [input.nodeId, input])).values()];

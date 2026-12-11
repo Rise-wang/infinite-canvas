@@ -1,4 +1,4 @@
-import { FileText, FolderPlus, Group, Image as ImageIcon, Minus, Music2, Plus, Video } from "lucide-react";
+import { FileText, FolderPlus, Group, Image as ImageIcon, Minus, Music2, Plus, Sparkles, Video } from "lucide-react";
 
 import { NODE_SPECS } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import { registerNodeDefinitions } from "@workbench/lib/canvas/node-registry";
@@ -8,6 +8,7 @@ import { canvasApply, nodeResources, nodeTools } from "@infinite-canvas/plugin-s
 import { hostActions, runNodeCommand } from "@workbench/lib/canvas/host-actions";
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
 import { TextContent } from "./text";
+import { PromptEnhancementContent } from "./prompt-enhancement";
 import { ImageContent } from "./image";
 import { MediaContent } from "./media";
 import { GroupContent } from "./group";
@@ -20,6 +21,7 @@ const iconClass = "size-4";
 
 const BUILTIN_DEFINITIONS: CanvasNodeDefinition[] = ([
     { type: CanvasNodeType.Text, title: "文本", description: "脚本、广告词、品牌文案", icon: <FileText className={iconClass} />, Content: TextContent, contentOverflow: "visible", useBuiltinPanel: { mode: "text" }, autoOpenPanel: true },
+    { type: CanvasNodeType.PromptEnhancement, title: "提示词增强", description: "将原提示词扩写为可连线的文本", icon: <Sparkles className={iconClass} />, Content: PromptEnhancementContent, hidePanel: true },
     { type: CanvasNodeType.Image, title: "图片", description: "海报、插画、产品图", icon: <ImageIcon className={iconClass} />, Content: ImageContent, contentOverflow: "visible", appearance: (node: ReadonlyCanvasNode) => node.metadata?.storageKey || node.metadata?.content ? { background: "transparent", border: "none", bottomGradient: false } : { background: "fill", border: "normal", bottomGradient: true }, minimapColor: "#10b981", keepAspectRatio: (node: ReadonlyCanvasNode) => !node.metadata?.freeResize, useBuiltinPanel: { mode: "image" } },
     { type: CanvasNodeType.Video, title: "视频", description: "短片、动态广告、动画", icon: <Video className={iconClass} />, Content: MediaContent, appearance: (node: ReadonlyCanvasNode) => ({ background: hasNodeMedia(node) ? "transparent" : "fill", border: "normal", bottomGradient: !hasNodeMedia(node) }), minimapColor: "#f97316", keepAspectRatio: () => true, useBuiltinPanel: { mode: "video" } },
     { type: CanvasNodeType.Audio, title: "音频", description: "配音、音乐、音效", icon: <Music2 className={iconClass} />, Content: MediaContent, appearance: (node: ReadonlyCanvasNode) => ({ background: "fill", border: "normal", bottomGradient: !hasNodeMedia(node) }), minimapColor: "#a855f7", useBuiltinPanel: { mode: "audio" } },
@@ -40,6 +42,9 @@ export function registerBuiltinNodes() {
     for (const kind of ["text", "image", "video", "audio"] as const) builtinPlugin.extensions.contribute(nodeResources, {
         id: `builtin:${kind}-resource`,
         value: { resolve: (node, slotId): CanvasNodeResource | null => {
+            if (kind === "text" && node.type === CanvasNodeType.PromptEnhancement) {
+                return slotId === undefined && node.metadata?.content ? { kind, text: node.metadata.content } : null;
+            }
             if (node.type !== kind) return null;
             if (slotId !== undefined) {
                 if (kind !== "image") return null;

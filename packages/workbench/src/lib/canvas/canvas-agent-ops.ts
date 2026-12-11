@@ -73,7 +73,7 @@ export function prepareCanvasAgentOps(snapshot: CanvasAgentSnapshot, ops: Canvas
         if (op.type !== "run_generation") return [];
         const node = graph.nodes.find((item) => item.id === op.nodeId);
         if (!node) throw new Error("NODE_NOT_FOUND");
-        const mode = node.type === "text" || node.type === "image" || node.type === "audio" || node.type === "video" ? node.type : getNodeDefinition(node.type)?.useBuiltinPanel?.mode;
+        const mode = node.type === CanvasNodeType.PromptEnhancement ? "text" : node.type === "text" || node.type === "image" || node.type === "audio" || node.type === "video" ? node.type : getNodeDefinition(node.type)?.useBuiltinPanel?.mode;
         if (!mode || op.mode && op.mode !== mode) throw new Error("INVALID_ARGUMENTS");
         return [{ nodeId: node.id, mode, prompt: op.prompt ?? node.metadata?.composerContent ?? node.metadata?.prompt ?? "" }];
     });

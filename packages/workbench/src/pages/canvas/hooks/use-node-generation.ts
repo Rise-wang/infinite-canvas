@@ -20,17 +20,17 @@ import { getNodeDefinition, getNodeSpec, readNodeResource } from "@workbench/lib
 import { registerCanvasNodeAsset } from "@workbench/lib/canvas/register-canvas-asset";
 import { useCanvasTasks } from "../use-canvas-tasks";
 import { models } from "@workbench/services/api/models/runtime";
-import { requestEdit, requestGeneration, requestImageQuestion } from "@workbench/services/api/image";
+import { canEnhanceImagePrompt, enhanceImagePrompt, requestEdit, requestGeneration, requestImageQuestion } from "@workbench/services/api/image";
 import { requestAudioGeneration } from "@workbench/services/api/audio";
 import { createVideoGenerationTask, isVideoTaskFailed, resolveGeneratedVideo, videoChannelFingerprint, waitForVideoGenerationTask } from "@workbench/services/api/video";
 import type { UploadedFile } from "@workbench/services/file-storage";
-import { useConfigStore, useEffectiveConfig, type AiConfig } from "@workbench/stores/use-config-store";
+import { selectableModelsByCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@workbench/stores/use-config-store";
 import { useAssetStore } from "@workbench/stores/use-asset-store";
 import { getDataUrlByteSize } from "@workbench/lib/image-utils";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
 import { audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@workbench/lib/canvas/canvas-node-factory";
 import { buildGenerationConfig, generationReferences, getGenerationCount, hasResumableVideoTask, isGenerationCanceled, resetWebVideoSubmission, resolveMetadataReferences, sourceNodeReferenceImages } from "@workbench/lib/canvas/canvas-generation-helpers";
-import { buildNodeGenerationContext, buildNodeResponseMessages } from "@workbench/components/canvas/canvas-node-generation";
+import { buildNodeGenerationContext, buildNodeResponseMessages, getPromptEnhancementInput } from "@workbench/components/canvas/canvas-node-generation";
 import type { CanvasNodeGenerationMode } from "@workbench/components/canvas/canvas-node-prompt-panel";
 import type { ReferenceVideo, ReferenceAudio } from "@workbench/types/media";
 import { resolveNodeRetryTarget, setTextNodeContent, startNodeGenerationRequest, stopNodeGenerationRequests, type CanvasGenerationRequest } from "@workbench/lib/canvas/node-generation-state";
@@ -351,6 +351,37 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             const commitCanvas = (ops: CanvasDocumentOp[], nodeIds?: string[]) => commitHostTransaction(commandContext.canvas!, ops, nodeIds ? { selection: { nodeIds, connectionId: null } } : undefined);
             const sourceNode = nodesRef.current.find((node) => node.id === nodeId);
             if (!sourceNode) throw new PluginError("PLUGIN_NOT_FOUND");
+            if (sourceNode.type === CanvasNodeType.PromptEnhancement) {
+                if (mode !== "text" || generationRequestsRef.current.has(nodeId)) throw new PluginError("PLUGIN_OPERATION_FAILED");
+                const manual = prompt.trim();
+                const upstream = manual ? undefined : getPromptEnhancementInput(nodeId, nodesRef.current, connectionsRef.current, "execute", commandContext.scope);
+                const input = manual || upstream?.prompt;
+                if (!input) throw new PluginError("PLUGIN_OPERATION_FAILED");
+                const model = [effectiveConfig.imageModel, ...selectableModelsByCapability(effectiveConfig, "image")]
+                    .find((model) => model && canEnhanceImagePrompt({ ...effectiveConfig, model }));
+                const config = { ...effectiveConfig, model: model ?? "" };
+                if (!model || !isAiConfigReady(config, model)) {
+                    openConfigDialog(true, "builtin:channels", model);
+                    throw new ModelExecutionError("MODEL_CONFIG_MISSING", "请在渠道中配置 MiniMax-H3-Image 并选择「MiniMax H3 协议生图」。");
+                }
+                const parentSignal = upstream ? AbortSignal.any([commandContext.signal, upstream.signal]) : commandContext.signal;
+                const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), parentSignal);
+                const signal = controller.signal;
+                const patchNode = (nodes: CanvasNodeData[], patch: CanvasNodeMetadata) => nodes.map((node) =>
+                    node.id === nodeId && node.type === CanvasNodeType.PromptEnhancement ? { ...node, metadata: { ...node.metadata, ...patch } } : node);
+                setRunningNodeId(nodeId);
+                try {
+                    setGenerationNodes((nodes) => patchNode(nodes, { composerContent: prompt, status: NODE_STATUS_LOADING, errorDetails: undefined }));
+                    const result = await enhanceImagePrompt(config, input, [], signal);
+                    applyResult(nodeId, "text", signal, (nodes) => patchNode(nodes, { content: result.prompt, status: NODE_STATUS_SUCCESS }));
+                } catch (error) {
+                    if (!signal.aborted && !isGenerationCanceled(error)) setGenerationNodes((nodes) => patchNode(nodes, { status: NODE_STATUS_ERROR, errorDetails: generationErrorMessage(error) }));
+                    throw error;
+                } finally {
+                    if (finishGenerationRequest(nodeId, controller)) setRunningNodeId((current) => current === nodeId ? null : current);
+                }
+                return;
+            }
             const definition = getNodeDefinition(sourceNode.type);
             if ((definition?.useBuiltinPanel && definition.useBuiltinPanel.mode !== mode) || sourceNode.type === CanvasNodeType.Group) throw new PluginError("PLUGIN_OPERATION_FAILED");
             const generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode);
@@ -640,11 +671,15 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 if (finishGenerationRequest(nodeId, controller)) setRunningNodeId((current) => current === nodeId ? null : current);
             }
         },
-        [applyImageResult, capturePanel, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, openConfigDialog, startGenerationRequest],
+        [applyImageResult, applyResult, capturePanel, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, openConfigDialog, setGenerationNodes, startGenerationRequest],
     );
 
     const handleRetryNode = useCallback(
         async (node: CanvasNodeData, commandContext: CommandContext, imageId?: string) => {
+            if (node.type === CanvasNodeType.PromptEnhancement) {
+                await handleGenerateNode(node.id, "text", node.metadata?.composerContent ?? node.metadata?.prompt ?? "", commandContext);
+                return;
+            }
             const commitCanvas = (ops: CanvasDocumentOp[]) => commitHostTransaction(commandContext.canvas!, ops);
             const retryTarget = resolveNodeRetryTarget(projectId, node, imageId, Boolean(models.tasks));
             if (retryTarget.kind === "tasks") {
