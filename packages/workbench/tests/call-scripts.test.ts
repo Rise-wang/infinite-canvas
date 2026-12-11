@@ -220,6 +220,38 @@ const fixtures: Fixture[] = [
         }],
     },
     {
+        id: "minimax-h3-image",
+        cases: [
+            {
+                name: "文生图使用像素尺寸并返回图片链接",
+                input: { model: "MiniMax-H3-Image", options: { size: "4096x4096", count: 2 } },
+                steps: [{
+                    method: "post", url: root + "/v1/images/generations", headers: bearer,
+                    data: { model: "MiniMax-H3-Image", prompt: "测试提示词", n: 2, response_format: "url", size: "4096x4096" },
+                    response: { data: [{ url: imageUrl }, { url: lastImageUrl }] },
+                }],
+                result: [{ url: imageUrl }, { url: lastImageUrl }],
+            },
+            {
+                name: "自动尺寸的参考图编辑使用 multipart 上传",
+                input: { model: "MiniMax-H3-Image", images: [imageUrl, lastImageUrl], options: { size: undefined } },
+                steps: [{
+                    method: "post", url: root + "/v1/images/edits", headers: bearer,
+                    data: [
+                        ["model", "MiniMax-H3-Image"],
+                        ["prompt", "测试提示词"],
+                        ["n", "1"],
+                        ["response_format", "url"],
+                        ["image[]", { name: "reference.png", type: "image/png", text: "image" }],
+                        ["image[]", { name: "reference.png", type: "image/png", text: "image" }],
+                    ],
+                    response: { data: [{ url: imageUrl }] },
+                }],
+                result: [{ url: imageUrl }],
+            },
+        ],
+    },
+    {
         id: "openai-chat-image",
         cases: [{
             name: "聊天生图参考图与结构化图片结果",

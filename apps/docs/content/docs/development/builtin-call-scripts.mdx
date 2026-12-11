@@ -11,7 +11,7 @@ description: 内置调用脚本覆盖的协议、渠道填写方式与限制
 
 渠道保存共用的服务地址；渠道下每个分组独立保存名称、API Key 和模型列表，模型各自选择用途与调用脚本。在分组中拉取模型时只使用该分组的 Key；同名模型可以位于多个分组，选择器显示「渠道 / 分组」用于区分。
 
-在渠道模型的「调用方式」中选择脚本。内置脚本按「协议名＋用途」命名，例如「Responses 协议生图」「Responses 协议文本」，每个脚本只适用生图、视频、文本或音频中的一种类型。拉取并加入模型时自动填写类型和调用方式：Gemini、Nano Banana 生图选择 Gemini，Grok 生图和视频选择对应 Grok 脚本，其他生图选择 Images、视频选择 Videos（包括 Veo），文本选择 Responses，音频选择 Chat Completions。普通 Gemini 文本模型仍识别为文本，已有手工选择保留；在渠道编辑器改类型时重新预选对应脚本。选择面板默认显示当前模型类型，也可以切换为其他类型；点击脚本卡片后，模型类型与调用方式一起更新，保存渠道后生效。仅切换类型后取消，不改变原设置。
+在渠道模型的「调用方式」中选择脚本。内置脚本按「协议名＋用途」命名，例如「Responses 协议生图」「Responses 协议文本」，每个脚本只适用生图、视频、文本或音频中的一种类型。添加模型时自动填写类型和调用方式。Gemini、Nano Banana 生图选择 Gemini，Grok 生图和视频选择对应 Grok 脚本，`MiniMax-H3-Image` 选择 MiniMax H3 协议生图，其他生图选择 Images、视频选择 Videos（包括 Veo），文本选择 Responses，音频选择 Chat Completions。普通 Gemini 文本模型仍识别为文本，已有手工选择保留；在渠道编辑器改类型时重新预选对应脚本。选择面板默认显示当前模型类型，也可以切换为其他类型；点击脚本卡片后，模型类型与调用方式一起更新，保存渠道后生效。仅切换类型后取消，不改变原设置。
 
 卡片说明仅保留请求方法、实际路径和必要的模型要求或限制；生成、参考图编辑及视频任务查询分别列出。例如「Images 协议生图」使用 `POST /v1/images/generations`，参考图编辑使用 `POST /v1/images/edits`；「Agnes 协议生图」均使用 `POST /v1/images/generations`。可以直接搜索路径查找调用方式。「说明与调用路径」支持多行编辑，修改源码中的调用路径时应同步更新说明，分享包会保留这些内容。
 
@@ -95,6 +95,12 @@ Chat Completions 音频需使用支持音频输出的模型。脚本请求 `moda
 视频会根据素材自动采用文生视频、首尾帧或多素材参考模式。普通视频模型支持 4–12 秒；Flash 视频仅支持 720P，不支持参考视频。脚本按用户选择提交参数，不会静默改动时长、分辨率或删除参考素材。视频任务保存 `video_id`，刷新后继续查询同一任务。
 
 接入依据：[Agnes 生图文档](https://wiki.agnes-ai.com/en/docs/agnes-image-25-flash)、[视频文档](https://wiki.agnes-ai.com/en/docs/agnes-video-25)、[Flash 视频文档](https://wiki.agnes-ai.com/en/docs/agnes-video-25-flash)、[文本模型文档](https://wiki.agnes-ai.com/en/docs/agnes-30-flash)。
+
+## 使用 MiniMax H3 生图
+
+渠道服务地址填写 `https://api.minimax.cn`（国内站）或 `https://api.minimax.io`（国际站）。在渠道中手动添加 `MiniMax-H3-Image`，在分组中填入对应站点的 API Key。新添加的该模型会预选「MiniMax H3 协议生图」。已添加的模型可在「调用方式」中切换。
+
+文生图使用 `POST /v1/images/generations`，有参考图时以文件表单请求 `POST /v1/images/edits`。自动尺寸由服务决定，固定尺寸使用画布或创作页选定的像素尺寸。接口支持的参数见 [MiniMax 文生图文档](https://platform.minimax.cn/docs/api-reference/image-generation-h3-generations)和 [MiniMax 图片编辑文档](https://platform.minimax.cn/docs/api-reference/image-generation-h3-edits)。
 
 ## 视频协议
 
