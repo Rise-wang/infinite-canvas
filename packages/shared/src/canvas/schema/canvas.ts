@@ -51,6 +51,7 @@ export const nodeMetadataSchema = z.object({
     fontSize: z.number().optional(),
     generationType: z.enum(["generation", "edit"]).optional(),
     enhancedAspectRatio: z.string().optional(),
+    disablePromptEnhancement: z.boolean().optional(),
     model: z.string().optional(),
     reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]).optional(),
     size: z.string().optional(),

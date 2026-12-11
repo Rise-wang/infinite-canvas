@@ -270,6 +270,28 @@ const fixtures: Fixture[] = [
                 }],
                 result: [{ url: imageUrl }],
             },
+            {
+                name: "原词文生图跳过增强并保留指定尺寸",
+                input: { model: "MiniMax-H3-Image", options: { disablePromptEnhancement: true } },
+                steps: [{
+                    method: "post", url: root + "/v1/images/generations", headers: bearer,
+                    data: { model: "MiniMax-H3-Image", prompt: "测试提示词", n: 1, response_format: "url", size: "1024x1024", disable_prompt_enhanced: true },
+                    response: { data: [{ url: imageUrl }] },
+                }],
+                result: [{ url: imageUrl }],
+            },
+            {
+                name: "原词文生图要求显式尺寸",
+                input: { model: "MiniMax-H3-Image", options: { size: undefined, disablePromptEnhancement: true } },
+                steps: [],
+                error: /SCRIPT_IMAGE_SIZE_REQUIRED/,
+            },
+            {
+                name: "原词文生图拒绝参考图",
+                input: { model: "MiniMax-H3-Image", images: [imageUrl], options: { disablePromptEnhancement: true } },
+                steps: [],
+                error: /SCRIPT_IMAGE_TEXT_ONLY/,
+            },
         ],
     },
     {

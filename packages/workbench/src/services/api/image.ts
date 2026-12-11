@@ -69,6 +69,11 @@ export function canEnhanceImagePrompt(config: AiConfig) {
     return model?.name.toLowerCase() === "minimax-h3-image" && model.scriptId === "minimax-h3-image";
 }
 
+export function canDisableImagePromptEnhancement(config: AiConfig) {
+    const model = findGroupModel(config, config.model || config.imageModel)?.model;
+    return model?.scriptId === "minimax-h3-image" && /^minimax-h3-image(?:-highspeed)?$/i.test(model.name);
+}
+
 export async function enhanceImagePrompt(config: AiConfig, prompt: string, references: ReferenceImage[], signal: AbortSignal) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     signal.throwIfAborted();
@@ -81,15 +86,16 @@ export async function enhanceImagePrompt(config: AiConfig, prompt: string, refer
     }, signal);
 }
 
-export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions & { enhancedAspectRatio?: string }, references: ReferenceImage[] = []) {
+export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions & { enhancedAspectRatio?: string; disablePromptEnhancement?: boolean }, references: ReferenceImage[] = []) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     const requestConfig = resolveModelRequestConfig(config, config.model || config.imageModel);
+    const disablePromptEnhancement = options?.disablePromptEnhancement && requestConfig.scriptId === "minimax-h3-image";
     const dimensions = parseImageDimensions(config.size);
     const ratio = dimensions ? `${dimensions.width}:${dimensions.height}` : config.size === "auto" ? undefined : config.size;
     const resolution = dimensions ? Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(config.size))?.toUpperCase() : undefined;
     const result = await models.generateImages({
         call: requestConfig,
-        prompt: config.systemPrompt ? `${config.systemPrompt}\n\n${prompt}` : prompt,
+        prompt: !disablePromptEnhancement && config.systemPrompt ? `${config.systemPrompt}\n\n${prompt}` : prompt,
         images: references.map((image) => ({ url: image.url || image.dataUrl, storageKey: image.storageKey })),
         options: {
             size: resolveRequestSize(config.size),
@@ -98,6 +104,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             quality: config.quality,
             count: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1))),
             background: config.background,
+            ...(disablePromptEnhancement ? { disablePromptEnhancement } : {}),
             ...(options?.enhancedAspectRatio && requestConfig.scriptId === "minimax-h3-image" ? { enhancedAspectRatio: options.enhancedAspectRatio } : {}),
         },
     }, options);

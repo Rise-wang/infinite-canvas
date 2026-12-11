@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { CanvasDialog } from "./canvas-dialog";
 import { ImagePromptEnhancementButton } from "@workbench/components/image-prompt-enhancement";
-import { canEnhanceImagePrompt, enhanceImagePrompt } from "@workbench/services/api/image";
+import { canDisableImagePromptEnhancement, canEnhanceImagePrompt, enhanceImagePrompt } from "@workbench/services/api/image";
 
 import { ModelPicker } from "@workbench/components/model-picker";
 import { defaultConfig, resolveModelForCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@workbench/stores/use-config-store";
@@ -147,6 +147,10 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
                                 fixedRatio={fixedRatio}
                                 placement="topLeft"
                                 buttonClassName="!h-10 !max-w-[170px] !justify-start !rounded-full !px-3"
+                                rawPrompt={node.type === CanvasNodeType.Image && canDisableImagePromptEnhancement(config) ? {
+                                    enabled: Boolean(node.metadata?.disablePromptEnhancement),
+                                    onChange: (disablePromptEnhancement) => onConfigChange(node.id, { disablePromptEnhancement }),
+                                } : undefined}
                                 onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : { [key]: value })}
                                 onMissingConfig={() => openConfigDialog(true)}
                                 onOpenChange={onImageSettingsOpenChange}

@@ -65,7 +65,7 @@ export type ImageModelRequest = {
     call: ModelCall;
     prompt: string;
     images: ModelMediaInput[];
-    options: { size?: string; ratio?: string; resolution?: string; quality?: string; count: number; background?: string; enhancedAspectRatio?: string };
+    options: { size?: string; ratio?: string; resolution?: string; quality?: string; count: number; background?: string; enhancedAspectRatio?: string; disablePromptEnhancement?: boolean };
 };
 
 export type ImagePromptRequest = Omit<ImageModelRequest, "options"> & { size?: string };

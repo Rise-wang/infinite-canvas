@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Settings2 } from "lucide-react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
+import { Switch } from "@infinite-canvas/plugin-sdk/ui/switch";
 
 import { ImageSettingsPanel, imageQualityLabel, imageSizeLabel } from "@workbench/components/image-settings-panel";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
@@ -16,11 +17,12 @@ type CanvasImageSettingsPopoverProps = {
     buttonClassName?: string;
     getPopupContainer?: (triggerNode: HTMLElement) => HTMLElement;
     fixedRatio?: string;
+    rawPrompt?: { enabled: boolean; onChange: (enabled: boolean) => void };
     placement?: "topLeft" | "top" | "topRight" | "bottomLeft" | "bottom" | "bottomRight";
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, fixedRatio, placement = "topLeft" }: CanvasImageSettingsPopoverProps) {
+export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, fixedRatio, rawPrompt, placement = "topLeft" }: CanvasImageSettingsPopoverProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const buttonRef = useRef<HTMLSpanElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -57,15 +59,15 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChang
         };
     }, [onOpenChange, open]);
 
-    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} onConfigChange={onConfigChange} /> : null;
+    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} rawPrompt={rawPrompt} onConfigChange={onConfigChange} /> : null;
 
     return (
         <>
             <span ref={buttonRef} className="inline-flex min-w-0">
-                <Button type="button" size="sm" variant="ghost" aria-expanded={open} className={buttonClassName || "h-8 max-w-[180px] justify-start rounded-full px-2.5"} style={{ background: theme.node.fill, color: theme.node.text }} onClick={() => updateOpen(!open)}>
+                <Button type="button" size="sm" variant="ghost" aria-label="图片设置" aria-expanded={open} className={buttonClassName || "h-8 max-w-[180px] justify-start rounded-full px-2.5"} style={{ background: theme.node.fill, color: theme.node.text }} onClick={() => updateOpen(!open)}>
                     <Settings2 className="size-3.5" />
                     <span className="truncate">
-                        {imageQualityLabel(quality)} · {imageSizeLabel(activeSize)}{fixedRatio ? "" : ` · ${count} 张`}
+                        {imageQualityLabel(quality)} · {imageSizeLabel(activeSize)}{fixedRatio ? "" : ` · ${count} 张`}{rawPrompt?.enabled ? " · 原词" : ""}
                     </span>
                 </Button>
             </span>
@@ -81,6 +83,7 @@ function ImageSettingsPortal({
     theme,
     config,
     fixedRatio,
+    rawPrompt,
     onConfigChange,
 }: {
     buttonRect: DOMRect;
@@ -89,6 +92,7 @@ function ImageSettingsPortal({
     theme: (typeof canvasThemes)[keyof typeof canvasThemes];
     config: AiConfig;
     fixedRatio?: string;
+    rawPrompt?: CanvasImageSettingsPopoverProps["rawPrompt"];
     onConfigChange: (key: keyof AiConfig, value: string) => void;
 }) {
     const width = Math.min(520, window.innerWidth - 24);
@@ -123,6 +127,13 @@ function ImageSettingsPortal({
             onClick={(event) => event.stopPropagation()}
         >
             <ImageSettingsPanel config={config} fixedRatio={fixedRatio} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" />
+            {rawPrompt ? <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3" style={{ borderColor: theme.toolbar.border }}>
+                <div className="min-w-0">
+                    <div className="text-sm font-medium">原词文生图</div>
+                    <p className="mt-1 text-xs" style={{ color: theme.node.muted }}>跳过 MiniMax 内置提示词增强，需指定图片尺寸。</p>
+                </div>
+                <Switch aria-label="原词文生图" checked={rawPrompt.enabled} onCheckedChange={rawPrompt.onChange} />
+            </div> : null}
         </div>,
         document.body,
     );

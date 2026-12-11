@@ -41,6 +41,7 @@ export const modelErrorMessages = {
     SCRIPT_REFERENCE_URL_REQUIRED: "此调用方式的视频参考素材需要公开链接，请替换本地文件后重试。",
     SCRIPT_REFERENCE_READ_FAILED: "无法读取参考素材，请重新上传素材，或在设置中启用本地代理后重试。",
     SCRIPT_IMAGE_SIZE_REQUIRED: "此调用方式需要指定图片尺寸，请选择分辨率和比例后重试。",
+    SCRIPT_IMAGE_TEXT_ONLY: "「原词文生图」只接收文字，请移除参考素材或关闭此选项。",
     SCRIPT_ENTRY_REQUIRED: "脚本需要定义 main(params)，请使用初始模板补齐。",
     SCRIPT_NOT_IMPLEMENTED: "脚本尚未填写调用内容，请先编辑完成后重试。",
     SCRIPT_TEXT_INCOMPLETE: "文本尚未生成完整，请缩短内容要求后重试。",

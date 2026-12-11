@@ -17,7 +17,15 @@ const fields = {
 if (options.size) {
     fields.size = options.size;
 }
-if (!images.length && options.enhancedAspectRatio) {
+if (options.disablePromptEnhancement) {
+    if (images.length) {
+        throw new Error("SCRIPT_IMAGE_TEXT_ONLY");
+    }
+    if (!fields.size) {
+        throw new Error("SCRIPT_IMAGE_SIZE_REQUIRED");
+    }
+}
+if (!images.length && (options.disablePromptEnhancement || options.enhancedAspectRatio)) {
     fields.disable_prompt_enhanced = true;
     if (!fields.size) {
         fields.aspect_ratio = options.enhancedAspectRatio;

@@ -12,6 +12,7 @@ import { readNodeResource } from "@workbench/lib/canvas/node-registry";
 
 export type NodeGenerationContext = {
     prompt: string;
+    directText?: string;
     signal: AbortSignal;
     referenceImages: ReferenceImage[];
     referenceVideos: ReferenceVideo[];
@@ -58,6 +59,7 @@ export function buildNodeGenerationContext(nodeId: string, nodes: readonly Reado
 
     return {
         prompt: upstreamText ? `${prompt}\n\n${upstreamText}` : prompt,
+        directText: !prompt.trim() && resourceInputs.length === 1 ? resourceInputs[0].text : undefined,
         signal: AbortSignal.any(resourceInputs.map((input) => input.signal)),
         referenceImages,
         referenceVideos,
