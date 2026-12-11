@@ -17,6 +17,12 @@ const fields = {
 if (options.size) {
     fields.size = options.size;
 }
+if (!images.length && options.enhancedAspectRatio) {
+    fields.disable_prompt_enhanced = true;
+    if (!fields.size) {
+        fields.aspect_ratio = options.enhancedAspectRatio;
+    }
+}
 
 let result;
 if (images.length) {
@@ -37,3 +43,22 @@ if (result.error) {
 }
 return result.data;`),
 };
+
+export const minimaxPromptEnhancementSource = createCallScriptSource("image", String.raw`const { model, prompt, images, options, utils } = params;
+const body = { model, prompt };
+if (images.length) {
+    body.images = await Promise.all(images.map(async (image) => ({
+        image_url: /^https?:/i.test(image) ? image : await utils.toDataUrl(image),
+    })));
+    if (options.size) {
+        body.size = options.size;
+    }
+}
+const result = await utils.http.post("/h3_image_context_ir", body);
+if (typeof result.revised_prompt !== "string" || !result.revised_prompt.trim()) {
+    throw new Error("MODEL_RESULT_MISSING");
+}
+return {
+    prompt: result.revised_prompt,
+    aspectRatio: typeof result.aspect_ratio === "string" ? result.aspect_ratio : undefined,
+};`);

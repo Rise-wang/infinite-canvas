@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 
-import { channelWrites, resolveModelRequestConfig, type AiConfig } from "@workbench/stores/use-config-store";
+import { channelWrites, findGroupModel, resolveModelRequestConfig, type AiConfig } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
 import { models } from "./models/runtime";
 import type { ModelRequestOptions } from "./models/types";
@@ -8,6 +8,7 @@ import type { AiTextMessage } from "@infinite-canvas/shared/model-execution";
 import { buildImageReferencePromptText } from "@workbench/lib/image-reference-prompt";
 import { imageSizePresets } from "@workbench/lib/media-size";
 import type { ReferenceImage } from "@workbench/types/image";
+import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
 
 const DEFAULT_IMAGE_SHORT_SIDE = 1024;
 const IMAGE_SIZE_STEP = 16;
@@ -63,7 +64,24 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
     return requestGeneration(config, buildImageReferencePromptText(prompt, references), options, references);
 }
 
-export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions, references: ReferenceImage[] = []) {
+export function canEnhanceImagePrompt(config: AiConfig) {
+    const model = findGroupModel(config, config.model || config.imageModel)?.model;
+    return model?.name.toLowerCase() === "minimax-h3-image" && model.scriptId === "minimax-h3-image";
+}
+
+export async function enhanceImagePrompt(config: AiConfig, prompt: string, references: ReferenceImage[], signal: AbortSignal) {
+    await Promise.all([callScriptsReady, channelWrites.flush()]);
+    signal.throwIfAborted();
+    if (!canEnhanceImagePrompt(config)) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
+    return models.enhanceImagePrompt({
+        call: resolveModelRequestConfig(config, config.model || config.imageModel),
+        prompt: buildImageReferencePromptText(prompt, references),
+        images: references.map((image) => ({ url: image.url || image.dataUrl, storageKey: image.storageKey })),
+        size: references.length ? resolveRequestSize(config.size) : undefined,
+    }, signal);
+}
+
+export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions & { enhancedAspectRatio?: string }, references: ReferenceImage[] = []) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     const requestConfig = resolveModelRequestConfig(config, config.model || config.imageModel);
     const dimensions = parseImageDimensions(config.size);
@@ -80,6 +98,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             quality: config.quality,
             count: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1))),
             background: config.background,
+            ...(options?.enhancedAspectRatio && requestConfig.scriptId === "minimax-h3-image" ? { enhancedAspectRatio: options.enhancedAspectRatio } : {}),
         },
     }, options);
     return result.map((dataUrl) => ({ id: nanoid(), dataUrl }));

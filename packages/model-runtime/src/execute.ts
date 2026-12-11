@@ -1,12 +1,13 @@
 import axios from "axios";
 import { ModelExecutionError, modelErrorMessages, type ModelErrorCode } from "@infinite-canvas/shared/model-http";
 import type { CallScript, ModelCapability } from "@infinite-canvas/shared/models";
-import type { ModelExecutionConfig } from "@infinite-canvas/shared/model-execution";
+import type { ImagePromptEnhancement, ModelExecutionConfig } from "@infinite-canvas/shared/model-execution";
 import { builtinCallScripts } from "./call-scripts/builtin.js";
+import { minimaxImageScript, minimaxPromptEnhancementSource } from "./call-scripts/minimax-image.js";
 import { normalizePluginImages, runScript, type ScriptArgs, type ScriptHost } from "./script.js";
 import { audioPluginBlob, videoPluginResult, type VideoScriptResult } from "./media.js";
 
-export type ModelAction = "image" | "audio" | "text" | "video" | "video-query";
+export type ModelAction = "image" | "image-prompt" | "audio" | "text" | "video" | "video-query";
 export type SavedCallScripts = { scripts: CallScript[]; removedBuiltinIds: string[]; pluginScripts: CallScript[] };
 export type ModelInputs = Pick<ScriptArgs, "images" | "videos" | "audios" | "messages">;
 export type ModelRun = Pick<ScriptArgs, "prompt" | "options" | "signal" | "onDelta" | "onUpstream"> & {
@@ -22,6 +23,7 @@ export type ModelRun = Pick<ScriptArgs, "prompt" | "options" | "signal" | "onDel
 };
 export type ModelResults = {
     image: string[];
+    "image-prompt": ImagePromptEnhancement;
     audio: Blob;
     text: string;
     video: { id: string } | { result: VideoScriptResult };
@@ -72,9 +74,10 @@ export function assertCallScript(saved: SavedCallScripts, call: ModelRun["call"]
 /** 浏览器与本地服务共用的执行入口：校验调用方式、运行脚本、整理返回结果并映射错误码。 */
 export async function executeModel<A extends ModelAction>(run: ModelRun & { action: A }, host: ScriptHost): Promise<ModelResults[A]> {
     const { action, signal } = run;
-    const capability = (action === "video-query" ? "video" : action) as ModelCapability;
+    const capability = action === "video-query" ? "video" : action === "image-prompt" ? "image" : action;
     signal?.throwIfAborted();
     if (action !== "video-query") assertCallScript(run.scripts, run.call, capability);
+    if (action === "image-prompt" && (run.call.scriptId !== minimaxImageScript.id || run.config.model.toLowerCase() !== minimaxImageScript.id)) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
     const inputs = await run.inputs?.(signal);
     signal?.throwIfAborted();
     const onDelta = run.onDelta && ((text: string) => { signal?.throwIfAborted(); run.onDelta!(text); });
@@ -83,7 +86,7 @@ export async function executeModel<A extends ModelAction>(run: ModelRun & { acti
         result = await runScript({
             ...inputs,
             capability,
-            script: run.call.script,
+            script: action === "image-prompt" ? minimaxPromptEnhancementSource : run.call.script,
             config: run.config,
             prompt: run.prompt,
             options: run.options,
@@ -104,6 +107,7 @@ export async function executeModel<A extends ModelAction>(run: ModelRun & { acti
 
 async function normalizeResult(action: ModelAction, result: unknown, run: ModelRun, host: ScriptHost): Promise<ModelResults[ModelAction]> {
     if (action === "image") return normalizePluginImages(result);
+    if (action === "image-prompt") return result as ImagePromptEnhancement;
     if (action === "text") {
         if (typeof result !== "string" || !result) throw new ModelExecutionError("MODEL_RESULT_MISSING");
         run.onDelta?.(result);

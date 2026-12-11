@@ -4,7 +4,7 @@ import { createParser } from "eventsource-parser";
 import { fetchChannelModels } from "@infinite-canvas/model-runtime/channels";
 import { buildModelApiUrl } from "@infinite-canvas/model-runtime/script";
 import { channelsSchema, type ModelChannel } from "@infinite-canvas/shared/channels";
-import { taskSubmissionSchema, localModelRequestSchema, modelErrorMessages, ModelExecutionError } from "@infinite-canvas/shared/model-http";
+import { taskSubmissionSchema, localModelExecuteSchema, modelErrorMessages, ModelExecutionError } from "@infinite-canvas/shared/model-http";
 import { StorageError } from "@infinite-canvas/shared/storage-data";
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
 import { findChannelGroup, publicChannels, saveChannels } from "../models/channels.js";
@@ -86,7 +86,7 @@ export function mountModels(app: Express, storage: FsStorage, tasks: ModelTasks)
         }
     });
     app.post("/api/models/execute", async (req, res) => {
-        const input = localModelRequestSchema.safeParse(req.body);
+        const input = localModelExecuteSchema.safeParse(req.body);
         if (!input.success || input.data.action === "video" || input.data.action === "video-query") return void res.status(400).json({ error: { code: "MODEL_CONFIG_MISSING" } });
         const signal = requestSignal(res);
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });

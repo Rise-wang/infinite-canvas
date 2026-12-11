@@ -19,6 +19,7 @@ export type ImageLog = {
     createdAt: number;
     title: string;
     prompt: string;
+    enhancedAspectRatio?: string;
     time: string;
     model: string;
     config: ImageLogConfig;

@@ -4,7 +4,8 @@ import { executeModel as runModel, type SavedCallScripts } from "@infinite-canva
 import type { ScriptHost } from "@infinite-canvas/model-runtime/script";
 import { uploadPublicMedia } from "@infinite-canvas/model-runtime/object-storage";
 import { modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
-import { ModelExecutionError, type LocalModelRequest, type ModelAsset, type ModelSource } from "@infinite-canvas/shared/model-http";
+import { ModelExecutionError, type LocalModelExecuteRequest, type LocalModelRequest, type ModelAsset, type ModelSource } from "@infinite-canvas/shared/model-http";
+import type { ImagePromptEnhancement } from "@infinite-canvas/shared/model-execution";
 import type { WorkspaceConfig } from "@infinite-canvas/shared/workspace-config";
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
 import type { FsStorage } from "../storage/fs-storage.js";
@@ -13,13 +14,17 @@ import { findChannelGroup } from "./channels.js";
 export type RemoteVideo = { upstreamId: string; channelFingerprint: string; call: LocalModelRequest["call"] };
 type TaskOptions = { taskId?: string; remote?: RemoteVideo; onUpstream?: (entry: ModelCallUpstream) => void };
 
-export async function executeModel(storage: FsStorage, request: LocalModelRequest, signal: AbortSignal, onText: (text: string) => void, { taskId, remote, onUpstream }: TaskOptions = {}): Promise<ModelAsset | ModelAsset[] | string | RemoteVideo | { pending: true }> {
+type GenerationResult = ModelAsset | ModelAsset[] | string | RemoteVideo | { pending: true };
+
+export function executeModel(storage: FsStorage, request: LocalModelRequest, signal: AbortSignal, onText: (text: string) => void, options?: TaskOptions): Promise<GenerationResult>;
+export function executeModel(storage: FsStorage, request: LocalModelExecuteRequest, signal: AbortSignal, onText: (text: string) => void, options?: TaskOptions): Promise<GenerationResult | ImagePromptEnhancement>;
+export async function executeModel(storage: FsStorage, request: LocalModelExecuteRequest, signal: AbortSignal, onText: (text: string) => void, { taskId, remote, onUpstream }: TaskOptions = {}): Promise<GenerationResult | ImagePromptEnhancement> {
     if (remote && (!taskId || !remote.channelFingerprint)) throw new ModelExecutionError("MODEL_LOCAL_VIDEO_CONNECTION_UNVERIFIED");
     const { channel, group } = await findChannelGroup(storage, request.call.groupId);
     if (remote && remote.channelFingerprint !== await modelConnectionFingerprint(taskId!, channel, group)) throw new ModelExecutionError("MODEL_VIDEO_CONNECTION_CHANGED");
     const model = group.models.find((item) => item.name === request.call.model);
     if (!model || !group.apiKey || !channel.baseUrl) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
-    const capability = request.action === "video-query" ? "video" : request.action;
+    const capability = request.action === "video-query" ? "video" : request.action === "image-prompt" ? "image" : request.action;
     if (model.capability !== capability || request.action !== "video-query" && model.scriptId !== request.call.scriptId) throw new ModelExecutionError("MODEL_CONFIG_MISSING");
     const config = { ...request.call, baseUrl: channel.baseUrl, apiKey: group.apiKey, agentSettings: model.agentSettings };
     const workspace = await storage.read<WorkspaceConfig>("privateConfig", "workspace");
@@ -96,6 +101,7 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
         }))),
     });
     const generation = { ...run, call: request.call, prompt: request.prompt, options: request.options, inputs };
+    if (request.action === "image-prompt") return runModel({ ...generation, action: "image-prompt" }, host);
     if (request.action === "image") return saveMedia(await runModel({ ...generation, action: "image" }, host), "images", "image");
     if (request.action === "text") return runModel({ ...generation, action: "text" }, host);
     if (request.action === "audio") {

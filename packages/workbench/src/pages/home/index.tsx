@@ -28,6 +28,7 @@ import { greeting } from "@workbench/lib/greeting";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 import { useConfigStore, useEffectiveConfig } from "@workbench/stores/use-config-store";
 import type { CreateMode } from "@workbench/services/create/logs";
+import type { ImagePromptEnhancement } from "@infinite-canvas/shared/model-execution";
 
 type HomeMode = "create" | "canvas";
 
@@ -44,6 +45,7 @@ export default function HomePage() {
     const [mode, setMode] = useState<HomeMode>("create");
     const [type, setType] = useState<CreateMode>("agent");
     const [prompt, setPrompt] = useState("");
+    const enhancedPrompt = useRef<ImagePromptEnhancement & { model: string }>(undefined);
     const [preparing, setPreparing] = useState(false);
     const [promptDialogOpen, setPromptDialogOpen] = useState(false);
     const [assetPickerOpen, setAssetPickerOpen] = useState(false);
@@ -81,7 +83,8 @@ export default function HomePage() {
                 const blob = await readReference(item, pageAbort());
                 files.push(new File([blob], item.name, { type: item.type || "image/png" }));
             }
-            stageCreateDraft({ type, files });
+            const enhancement = enhancedPrompt.current;
+            stageCreateDraft({ type, files, enhancement: type === "image" && enhancement?.prompt === prompt ? { ...enhancement, prompt: text } : undefined });
             navigate(`/create?prompt=${encodeURIComponent(text)}&type=${type}&run=1`);
         } catch (error) {
             console.error("[home] prepare create", error);
@@ -129,7 +132,8 @@ export default function HomePage() {
                     type={type}
                     onTypeChange={setType}
                     prompt={prompt}
-                    onPromptChange={setPrompt}
+                    onPromptChange={(value) => { enhancedPrompt.current = undefined; setPrompt(value); }}
+                    onPromptEnhanced={(result) => { enhancedPrompt.current = { ...result, model: config.imageModel || config.model }; setPrompt(result.prompt); }}
                     references={references}
                     running={preparing}
                     config={config}

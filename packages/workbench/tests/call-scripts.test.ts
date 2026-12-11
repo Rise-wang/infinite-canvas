@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lexer, walkTokens } from "marked";
 import { builtinCallScripts } from "@infinite-canvas/model-runtime/call-scripts/builtin";
+import { minimaxImageScript, minimaxPromptEnhancementSource } from "@infinite-canvas/model-runtime/call-scripts/minimax-image";
 import type { CallScript } from "@infinite-canvas/shared/models";
 
 // 只运行真实脚本 main；网络、流事件与素材转换使用固定样例，不需要账号。
@@ -234,7 +235,7 @@ const fixtures: Fixture[] = [
             },
             {
                 name: "自动尺寸的参考图编辑使用 multipart 上传",
-                input: { model: "MiniMax-H3-Image", images: [imageUrl, lastImageUrl], options: { size: undefined } },
+                input: { model: "MiniMax-H3-Image", images: [imageUrl, lastImageUrl], options: { size: undefined, enhancedAspectRatio: "3:2" } },
                 steps: [{
                     method: "post", url: root + "/v1/images/edits", headers: bearer,
                     data: [
@@ -245,6 +246,26 @@ const fixtures: Fixture[] = [
                         ["image[]", { name: "reference.png", type: "image/png", text: "image" }],
                         ["image[]", { name: "reference.png", type: "image/png", text: "image" }],
                     ],
+                    response: { data: [{ url: imageUrl }] },
+                }],
+                result: [{ url: imageUrl }],
+            },
+            {
+                name: "应用预览后文生图关闭二次增强，自动尺寸使用增强比例",
+                input: { model: "MiniMax-H3-Image", options: { size: undefined, enhancedAspectRatio: "3:2" } },
+                steps: [{
+                    method: "post", url: root + "/v1/images/generations", headers: bearer,
+                    data: { model: "MiniMax-H3-Image", prompt: "测试提示词", n: 1, response_format: "url", disable_prompt_enhanced: true, aspect_ratio: "3:2" },
+                    response: { data: [{ url: imageUrl }] },
+                }],
+                result: [{ url: imageUrl }],
+            },
+            {
+                name: "已选固定尺寸时关闭二次增强，只传尺寸",
+                input: { model: "MiniMax-H3-Image", options: { enhancedAspectRatio: "3:2" } },
+                steps: [{
+                    method: "post", url: root + "/v1/images/generations", headers: bearer,
+                    data: { model: "MiniMax-H3-Image", prompt: "测试提示词", n: 1, response_format: "url", size: "1024x1024", disable_prompt_enhanced: true },
                     response: { data: [{ url: imageUrl }] },
                 }],
                 result: [{ url: imageUrl }],
@@ -927,6 +948,30 @@ test("每个内置脚本都有独立输入输出样例，且 ID 不重复", () =
     assert.equal(new Set(actual).size, actual.length);
     assert.equal(new Set(covered).size, covered.length);
     assert.deepEqual(covered, actual, "新增或移除内置脚本时，需要同步维护测试样例");
+});
+
+test("MiniMax Context-IR 只请求增强并返回可编辑的文本和比例", async (context) => {
+    const script = { ...minimaxImageScript, source: minimaxPromptEnhancementSource };
+    const request = { method: "post", url: root + "/v1/h3_image_context_ir", headers: bearer };
+    const data = { model: "MiniMax-H3-Image", prompt: "测试提示词" };
+    await context.test("纯文本增强", () => checkCase(script, {
+        name: "纯文本增强",
+        input: { model: data.model },
+        steps: [{ ...request, data, response: { revised_prompt: "增强后的提示词", aspect_ratio: "3:2" } }],
+        result: { prompt: "增强后的提示词", aspectRatio: "3:2" },
+    }));
+    await context.test("编辑提示词带上公开参考图与本地图片", () => checkCase(script, {
+        name: "编辑提示词带上公开参考图与本地图片",
+        input: { model: data.model, images: [imageUrl, "blob:image"] },
+        steps: [{ ...request, data: { ...data, size: "1024x1024", images: [{ image_url: imageUrl }, { image_url: imageData }] }, response: { revised_prompt: "增强后的编辑要求" } }],
+        result: { prompt: "增强后的编辑要求", aspectRatio: undefined },
+    }));
+    await context.test("拒绝空的增强结果", () => checkCase(script, {
+        name: "拒绝空的增强结果",
+        input: { model: data.model },
+        steps: [{ ...request, data, response: { revised_prompt: " " } }],
+        error: /MODEL_RESULT_MISSING/,
+    }));
 });
 
 for (const fixture of fixtures) {

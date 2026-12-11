@@ -127,7 +127,7 @@ export function isGenerationCanceled(error: unknown) {
     return error instanceof Error && (error.message === "请求已取消" || error.name === "AbortError" || error.name === "CanceledError");
 }
 
-export function sourceNodeReferenceImages(node: CanvasNodeData | null, binding?: ScopeBinding) {
+export function sourceNodeReferenceImages(node: ReadonlyCanvasNode | null, binding?: ScopeBinding) {
     if (!node) return [];
     const resource = readNodeResource(node, "execute", binding);
     if (resource?.kind !== "image" || !(resource.storageKey || resource.url)) return [];

@@ -10,6 +10,7 @@ import { AudioSettingsPanel } from "@workbench/components/audio-settings-panel";
 import { CreateAgentSettings } from "./create-agent-settings";
 import { ImageSettingsPanel, imageSizeLabel } from "@workbench/components/image-settings-panel";
 import { ImageThumbnail } from "@workbench/components/image-thumbnail";
+import { ImagePromptEnhancementButton } from "@workbench/components/image-prompt-enhancement";
 import { ModelPicker } from "@workbench/components/model-picker";
 import { VideoSettingsPanel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@workbench/components/video-settings-panel";
 import { audioFormatLabel, audioSpeedLabel, audioVoiceLabel } from "@workbench/lib/audio-generation";
@@ -18,17 +19,20 @@ import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { AiConfig } from "@workbench/stores/use-config-store";
 import type { ReferenceImage } from "@workbench/types/image";
 import type { CreateMode } from "@workbench/services/create/logs";
+import { canEnhanceImagePrompt, enhanceImagePrompt } from "@workbench/services/api/image";
+import type { ImagePromptEnhancement } from "@infinite-canvas/shared/model-execution";
 import { CreationPromptEditor } from "./create-prompt-editor";
 
 const createTypes = [["agent", "Agent 模式", "Agent"], ["image", "图片创作", "图片"], ["video", "视频创作", "视频"], ["audio", "音频创作", "音频"]] as const;
 
 type UpdateAiConfig = <K extends Exclude<keyof AiConfig, "channels">>(key: K, value: AiConfig[K]) => unknown;
 
-export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, references, running, config, updateConfig, onGenerate, onAddFiles, onRemoveReference, onPreviewReference, onOpenPrompts, onOpenAssets, openConfigDialog, onStop, inline = false }: {
+export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, onPromptEnhanced, references, running, config, updateConfig, onGenerate, onAddFiles, onRemoveReference, onPreviewReference, onOpenPrompts, onOpenAssets, openConfigDialog, onStop, inline = false }: {
     type: CreateMode;
     onTypeChange: (type: CreateMode) => void;
     prompt: string;
     onPromptChange: (prompt: string) => void;
+    onPromptEnhanced: (result: ImagePromptEnhancement) => void;
     references: ReferenceImage[];
     running: boolean;
     config: AiConfig;
@@ -101,6 +105,10 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                         ))}
                     </TooltipProvider>
                 </div>
+                {type === "image" && canEnhanceImagePrompt({ ...config, model: config.imageModel || config.model }) ? <div className="flex justify-end">
+                    <ImagePromptEnhancementButton key={config.imageModel || config.model} disabled={running || !prompt.trim()}
+                        enhance={(signal) => enhanceImagePrompt({ ...config, model: config.imageModel || config.model }, prompt, references, signal)} onApply={onPromptEnhanced} />
+                </div> : null}
                 <CreationPromptEditor
                     value={prompt}
                     references={references}

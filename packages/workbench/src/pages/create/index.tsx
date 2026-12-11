@@ -25,7 +25,8 @@ import { readMediaBlob } from "@workbench/services/file-storage";
 import { saveGeneratedAsset } from "@workbench/stores/use-asset-store";
 import { findGroupModel, useConfigStore, useEffectiveConfig, type AiConfig } from "@workbench/stores/use-config-store";
 import { nanoid } from "nanoid";
-import { takeCreateDraft } from "@workbench/services/create/draft";
+import { takeCreateDraft, type PendingCreateDraft } from "@workbench/services/create/draft";
+import type { ImagePromptEnhancement } from "@infinite-canvas/shared/model-execution";
 import type { ReferenceImage } from "@workbench/types/image";
 import { greeting } from "@workbench/lib/greeting";
 import { createSessionId, createSessions, mergeSessions, sessionIdOf, sessionLogs, type AudioLog, type CreateKind, type CreateLog, type CreateMode, type ImageLog, type VideoLog } from "@workbench/services/create/logs";
@@ -53,6 +54,7 @@ export default function CreatePage() {
     const [activeSessionId, setActiveSessionId] = useState<string>(() => createSessionId());
     const [type, setType] = useState<CreateMode>("agent");
     const [prompt, setPrompt] = useState("");
+    const enhancedPrompt = useRef<PendingCreateDraft["enhancement"]>(undefined);
     const [loaded, setLoaded] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
     const sessionParam = searchParams.get("session");
@@ -106,6 +108,7 @@ export default function CreatePage() {
     useEffect(() => {
         const pending = takeCreateDraft();
         if (!pending) return;
+        enhancedPrompt.current = pending.enhancement;
         if (pending.type) setType(pending.type);
         if (!pending.files.length) return;
         setReferenceFilesReady(false);
@@ -195,7 +198,11 @@ export default function CreatePage() {
     const runGeneration = async (kind: CreateKind, text: string, onStarted?: () => void) => {
         touched.current = true;
         const options = { prompt: text, sessionId: activeSessionId, references: kind === "audio" ? [] : references, onStarted };
-        if (kind === "image") await generation.generateImage(options);
+        if (kind === "image") {
+            const enhancement = enhancedPrompt.current;
+            const model = generationConfig.imageModel || generationConfig.model;
+            await generation.generateImage({ ...options, enhancedAspectRatio: enhancement?.model === model && enhancement.prompt === text ? enhancement.aspectRatio : undefined });
+        }
         else if (kind === "video") await generation.generateVideo(options);
         else await generation.generateAudio(options);
     };
@@ -261,6 +268,7 @@ export default function CreatePage() {
 
     // 发送成功后输入框整体清空；本次生成使用清空前的参考图。
     const clearComposer = () => {
+        enhancedPrompt.current = undefined;
         setPrompt("");
         setReferences([]);
     };
@@ -375,7 +383,8 @@ export default function CreatePage() {
         touched.current = true;
         setType(log.kind);
         setPrompt(log.prompt);
-        if (log.kind === "image") await generation.generateImage({ prompt: log.prompt, sessionId: activeSessionId, references: log.references });
+        if (log.kind === "image") await generation.generateImage({ prompt: log.prompt, sessionId: activeSessionId, references: log.references,
+            enhancedAspectRatio: log.model === (generationConfig.imageModel || generationConfig.model) ? log.enhancedAspectRatio : undefined });
         else if (log.kind === "video") await generation.generateVideo({ prompt: log.prompt, sessionId: activeSessionId, references: log.references });
         else await generation.generateAudio({ prompt: log.prompt, sessionId: activeSessionId, references: [] });
     };
@@ -445,7 +454,11 @@ export default function CreatePage() {
         type,
         onTypeChange: setType,
         prompt,
-        onPromptChange: setPrompt,
+        onPromptChange: (value: string) => { enhancedPrompt.current = undefined; setPrompt(value); },
+        onPromptEnhanced: (result: ImagePromptEnhancement) => {
+            enhancedPrompt.current = { ...result, model: generationConfig.imageModel || generationConfig.model };
+            setPrompt(result.prompt);
+        },
         references,
         running,
         config: generationConfig,

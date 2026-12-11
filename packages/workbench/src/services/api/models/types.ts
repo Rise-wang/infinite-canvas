@@ -1,6 +1,6 @@
 import type { ModelTask, ModelTaskTarget } from "@infinite-canvas/shared/model-http";
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
-import type { AudioModelRequest, ImageModelRequest, ModelExecutionConfig, ModelTextEvent, TextAgentProtocol, TextModelRequest, VideoModelRequest, VideoTaskIdentity, VideoTaskQuery } from "@infinite-canvas/shared/model-execution";
+import type { AudioModelRequest, ImageModelRequest, ImagePromptEnhancement, ImagePromptRequest, ModelExecutionConfig, ModelTextEvent, TextAgentProtocol, TextModelRequest, VideoModelRequest, VideoTaskIdentity, VideoTaskQuery } from "@infinite-canvas/shared/model-execution";
 
 export type ModelRequestOptions = { signal?: AbortSignal; taskId?: string; target?: ModelTaskTarget; beforeSubmit?: () => Promise<void>; onTaskSubmission?: (receipt: Promise<ModelTask>) => void; onTerminal?: () => void; onUpstream?: (entry: ModelCallUpstream) => void };
 type ModelTaskWaitOptions = {
@@ -25,6 +25,7 @@ export interface ModelAdapter {
         cancel: (taskId: string, target?: ModelTaskTarget, signal?: AbortSignal) => Promise<ModelTask | void>;
     };
     generateImages(request: ImageModelRequest, options?: ModelRequestOptions): Promise<string[]>;
+    enhanceImagePrompt(request: ImagePromptRequest, signal: AbortSignal): Promise<ImagePromptEnhancement>;
     generateText(request: TextModelRequest, options: ModelRequestOptions & { onEvent: (event: ModelTextEvent) => void }): Promise<string>;
     generateAudio(request: AudioModelRequest, options?: ModelRequestOptions): Promise<Blob | string>;
     createVideoTask(request: VideoModelRequest, options?: ModelRequestOptions): Promise<VideoTaskSubmission>;

@@ -78,6 +78,8 @@ export const localModelRequestSchema = z.object({
     options: z.record(z.unknown()).optional(),
 }).strict();
 export type LocalModelRequest = z.infer<typeof localModelRequestSchema>;
+export const localModelExecuteSchema = z.union([localModelRequestSchema, localModelRequestSchema.extend({ action: z.literal("image-prompt") })]);
+export type LocalModelExecuteRequest = z.infer<typeof localModelExecuteSchema>;
 export type ModelSource = z.infer<typeof sourceSchema>;
 
 export const pluginTaskTargetSchema = z.object({ page: z.literal("plugin"), pluginId: z.string().min(1), packageName: z.string().min(1), projectId: z.string().min(1).optional(), workId: z.string().min(1).optional() }).strict();

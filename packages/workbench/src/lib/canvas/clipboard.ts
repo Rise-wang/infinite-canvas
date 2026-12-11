@@ -48,6 +48,10 @@ export function registerCanvasClipboard(session: CanvasSession, onAvailable?: (a
         const dx = position.x - (bounds.left + bounds.right) / 2;
         const dy = position.y - (bounds.top + bounds.bottom) / 2;
         const ids = new Map(fragment.nodes.map((node) => [node.id, nanoid()]));
+        const remapPrompt = (value: string) => parseComposerTokens(value).map((token) => {
+            const id = token.type === "reference" ? ids.get(token.nodeId) : undefined;
+            return id === undefined ? token.value : formatConfigReference(id);
+        }).join("");
         const nodes = fragment.nodes.map((source) => {
             const node = cloneNodeForCopy(source);
             let metadata = node.metadata;
@@ -56,12 +60,11 @@ export function registerCanvasClipboard(session: CanvasSession, onAvailable?: (a
                 for (const field of ["composerContent", "prompt"] as const) {
                     const value = metadata[field];
                     if (value === undefined) continue;
-                    const content = parseComposerTokens(value).map((token) => {
-                        const id = token.type === "reference" ? ids.get(token.nodeId) : undefined;
-                        return id === undefined ? token.value : formatConfigReference(id);
-                    }).join("");
+                    const content = remapPrompt(value);
                     if (content !== value) metadata = { ...metadata, [field]: content };
                 }
+                const enhanced = metadata.imagePromptEnhancement;
+                if (enhanced) metadata = { ...metadata, imagePromptEnhancement: { ...enhanced, prompt: remapPrompt(enhanced.prompt), originalPrompt: remapPrompt(enhanced.originalPrompt) } };
             }
             return {
                 ...node,

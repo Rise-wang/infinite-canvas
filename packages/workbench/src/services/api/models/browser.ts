@@ -58,6 +58,11 @@ export function createBrowserModels(): ModelAdapter {
                 images: await readReferences(images.map((media) => ({ media, kind: "image" as const })), signal),
             }) }, createBrowserScriptHost(options?.signal));
         },
+        async enhanceImagePrompt({ call, images, prompt, size }, signal) {
+            return executeModel({ ...browserRun(call, { signal }), prompt, options: { size }, action: "image-prompt", inputs: async () => ({
+                images: await readReferences(images.map((media) => ({ media, kind: "image" as const })), signal),
+            }) }, createBrowserScriptHost(signal));
+        },
         async generateText({ call, messages }, { signal, onEvent }) {
             return executeModel({ ...browserRun(call, { signal }), action: "text", onDelta: (text) => onEvent({ type: "text", text }), inputs: async (signal) => {
                 const images = await readReferences(messages.flatMap((message) => typeof message.content === "string" ? [] : message.content.flatMap((part) => part.type === "image_url" ? [{ media: part.image_url, kind: "image" as const }] : [])), signal);

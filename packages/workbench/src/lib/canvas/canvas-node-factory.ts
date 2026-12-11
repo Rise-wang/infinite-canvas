@@ -49,9 +49,10 @@ export function canvasMediaReferences(kind: CanvasMediaReference["kind"], items:
     return references;
 }
 
-export function buildImageGenerationMetadata(type: CanvasImageGenerationType, config: AiConfig, count: number, references: ReferenceImage[]): CanvasNodeMetadata {
+export function buildImageGenerationMetadata(type: CanvasImageGenerationType, config: AiConfig, count: number, references: ReferenceImage[], enhancedAspectRatio?: string): CanvasNodeMetadata {
     return {
         generationType: type,
+        enhancedAspectRatio,
         model: config.model,
         size: config.size,
         quality: config.quality,

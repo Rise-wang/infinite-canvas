@@ -44,11 +44,13 @@ export function isWebVideoTaskOwner(projectId: string, node: { readonly id: stri
 export const nodeMetadataSchema = z.object({
     content: z.string().optional(),
     composerContent: z.string().optional(),
+    imagePromptEnhancement: z.object({ model: z.string(), prompt: z.string(), originalPrompt: z.string(), aspectRatio: z.string().optional() }).optional(),
     prompt: z.string().optional(),
     status: nodeStatusSchema.optional(),
     errorDetails: z.string().optional(),
     fontSize: z.number().optional(),
     generationType: z.enum(["generation", "edit"]).optional(),
+    enhancedAspectRatio: z.string().optional(),
     model: z.string().optional(),
     reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]).optional(),
     size: z.string().optional(),

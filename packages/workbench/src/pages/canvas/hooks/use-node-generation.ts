@@ -403,14 +403,17 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             const sourceTextContent = sourceNode.type === CanvasNodeType.Text ? sourceNode.metadata?.content || "" : "";
             const editingTextNode = mode === "text" && Boolean(sourceTextContent);
             const sourceResource = readNodeResource(sourceNode, "execute", commandContext.scope);
-            const generationContext = buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, editingTextNode ? `请根据要求修改以下文本。\n\n原文：\n${sourceTextContent}\n\n修改要求：\n${prompt}` : prompt, commandContext.scope);
+            const accepted = sourceNode.metadata?.imagePromptEnhancement;
+            const enhancement = mode === "image" && accepted?.model === generationConfig.model && accepted.prompt === prompt ? accepted : undefined;
+            const contextPrompt = editingTextNode ? `请根据要求修改以下文本。\n\n原文：\n${sourceTextContent}\n\n修改要求：\n${prompt}` : enhancement?.originalPrompt ?? prompt;
+            const generationContext = buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, contextPrompt, commandContext.scope);
             const webVideoSubmissionId = mode === "video" && !models.tasks ? crypto.randomUUID() : undefined;
             const target = sourceNode.type === mode ? sourceNode : createCanvasNode(mode, {
                 x: sourceNode.position.x + sourceNode.width + 96 + getNodeSpec(mode).width / 2,
                 y: sourceNode.position.y + sourceNode.height / 2,
             });
             const rootId = target.id;
-            const effectivePrompt = generationContext.prompt;
+            const effectivePrompt = enhancement ? prompt : generationContext.prompt;
             setRunningNodeId(nodeId);
             const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), AbortSignal.any([commandContext.signal, generationContext.signal, ...(sourceResource ? [sourceResource.signal] : [])]));
             const begin = (metadata: CanvasNodeMetadata) => {
@@ -435,7 +438,8 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                         ? [{ id: sourceNode.id, name: `${sourceNode.title || sourceNode.id}.png`, type: sourceNode.metadata?.mimeType || "image/png", dataUrl: sourceResource.url, storageKey: sourceResource.storageKey }] : [];
                     const referenceImages = [...new Map([...sourceReference, ...generationContext.referenceImages].map((image) => [image.id, image])).values()];
                     const generationType = referenceImages.length ? ("edit" as const) : ("generation" as const);
-                    const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages);
+                    const enhancedAspectRatio = referenceImages.length ? undefined : enhancement?.aspectRatio;
+                    const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages, enhancedAspectRatio);
                     const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                     const imageIds = Array.from({ length: count }, () => nanoid());
                     begin({
@@ -463,7 +467,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                                 signal.throwIfAborted();
                                 const image = referenceImages.length
                                     ? await requestEdit({ ...generationConfig, count: "1" }, effectivePrompt, referenceImages, options).then((items) => items[0])
-                                    : await requestGeneration({ ...generationConfig, count: "1" }, effectivePrompt, options).then((items) => items[0]);
+                                    : await requestGeneration({ ...generationConfig, count: "1" }, effectivePrompt, { ...options, enhancedAspectRatio }).then((items) => items[0]);
                                 const applied = await applyImageResult({ nodeId: rootId, signal, taskId: options.taskId }, image.dataUrl, (prev, uploaded) => {
                                     const imageSize = fitNodeSize(uploaded.width, uploaded.height, imageConfig.width, imageConfig.height);
                                     const item: CanvasNodeImage = { id: imageId, status: NODE_STATUS_SUCCESS, content: uploaded.url ?? "", storageKey: uploaded.storageKey, naturalWidth: uploaded.width, naturalHeight: uploaded.height, bytes: uploaded.bytes, mimeType: uploaded.mimeType };
@@ -738,7 +742,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 const options = task.options(node.id, node.id, controller.signal, imageId);
                 const image = useReferenceImages
                     ? await requestEdit(generationConfig, prompt, retryImages, options).then((items) => items[0])
-                    : await requestGeneration(generationConfig, prompt, options).then((items) => items[0]);
+                    : await requestGeneration(generationConfig, prompt, { ...options, enhancedAspectRatio: savedImageMetadata?.enhancedAspectRatio }).then((items) => items[0]);
                 const applied = await applyImageResult({ nodeId: node.id, signal: controller.signal, taskId: options.taskId }, image.dataUrl, (prev, uploadedImage) => {
                     const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                     const retryImage: CanvasNodeImage = {

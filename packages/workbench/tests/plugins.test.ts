@@ -495,7 +495,7 @@ test("跨项目操作不能写回；订阅自动清理，模型响应不能跨�
     useConfigStore.setState({ config: { ...defaultConfig, textModel: "group::writer", channels: [{ id: "channel", name: "测试", baseUrl: "https://model.invalid", groups: [{ id: "group", name: "组", apiKey: "test", models: [{ name: "writer", capability: "text", scriptId: "openai-chat-text" }] }] }] } });
     const entered = deferred();
     const finish = deferred<string>();
-    initializeModels({ generateText: async () => { entered.resolve(); return finish.promise; }, generateImages: async () => [], generateAudio: async () => new Blob(), createVideoTask: async () => { throw new Error("UNUSED"); }, queryVideoTask: async () => { throw new Error("UNUSED"); }, fetchText: async () => { throw new Error("UNUSED"); } });
+    initializeModels({ generateText: async () => { entered.resolve(); return finish.promise; }, generateImages: async () => [], enhanceImagePrompt: async () => { throw new Error("UNUSED"); }, generateAudio: async () => new Blob(), createVideoTask: async () => { throw new Error("UNUSED"); }, queryVideoTask: async () => { throw new Error("UNUSED"); }, fetchText: async () => { throw new Error("UNUSED"); } });
     const canvas = canvasFixture("one");
     const other = canvasFixture("two");
     t.after(async () => { finish.resolve("late"); await deactivatePlugin("test"); setPluginCanvas(null); await Promise.all([canvas.close(), other.close()]); useConfigStore.setState({ config: previousConfig }); });

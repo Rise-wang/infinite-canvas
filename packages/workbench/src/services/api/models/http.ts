@@ -1,6 +1,6 @@
 import { createParser } from "eventsource-parser";
-import { assertModelTaskTarget, modelAssetUrl, modelErrorMessages, ModelExecutionError, type LocalModelRequest, type ModelAsset, type ModelErrorCode, type ModelMediaInput, type ModelSource, type ModelStreamEvent, type ModelTask } from "@infinite-canvas/shared/model-http";
-import type { ModelCall, ModelTextEvent } from "@infinite-canvas/shared/model-execution";
+import { assertModelTaskTarget, modelAssetUrl, modelErrorMessages, ModelExecutionError, type LocalModelExecuteRequest, type LocalModelRequest, type ModelAsset, type ModelErrorCode, type ModelMediaInput, type ModelSource, type ModelStreamEvent, type ModelTask } from "@infinite-canvas/shared/model-http";
+import type { ImagePromptEnhancement, ModelCall, ModelTextEvent } from "@infinite-canvas/shared/model-execution";
 import { storage } from "@workbench/services/storage/runtime";
 import { storedAssetFromUrl } from "@workbench/lib/media-source";
 import { channelWrites } from "@workbench/stores/use-config-store";
@@ -141,7 +141,7 @@ export function createHttpModels(): ModelAdapter {
             throw new ModelExecutionError("MODEL_REFERENCE_MISSING");
         }
     }
-    async function execute<T>(action: LocalModelRequest["action"], call: ModelCall, payload: Omit<LocalModelRequest, "action" | "call">, options?: ModelRequestOptions & { onEvent?: (event: ModelTextEvent) => void }): Promise<T> {
+    async function execute<T>(action: LocalModelExecuteRequest["action"], call: ModelCall, payload: Omit<LocalModelRequest, "action" | "call">, options?: ModelRequestOptions & { onEvent?: (event: ModelTextEvent) => void }): Promise<T> {
         const { groupId, model, scriptId, script, systemPrompt, reasoningEffort } = call;
         try {
             await Promise.all([channelWrites.flush(), callScriptsSaved, workspaceConfigWrites.flush()]);
@@ -176,7 +176,7 @@ export function createHttpModels(): ModelAdapter {
             }
             const response = await fetch("/api/models/execute", {
                 method: "POST", headers: { "content-type": "application/json" }, signal: options?.signal,
-                body: JSON.stringify({ action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort }, ...payload } satisfies LocalModelRequest),
+                body: JSON.stringify({ action, call: { groupId, model, scriptId, script, systemPrompt, reasoningEffort }, ...payload } satisfies LocalModelExecuteRequest),
             });
             if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) throw new ModelExecutionError("MODEL_UNAVAILABLE");
             let completed = false;
@@ -212,6 +212,10 @@ export function createHttpModels(): ModelAdapter {
         async generateImages(request, options) {
             const images = await Promise.all(request.images.map((image) => source(image, "images", options?.signal)));
             return (await execute<ModelAsset[]>("image", request.call, { prompt: request.prompt, images, options: request.options }, options)).map(modelAssetUrl);
+        },
+        async enhanceImagePrompt(request, signal) {
+            const images = await Promise.all(request.images.map((image) => source(image, "images", signal)));
+            return execute<ImagePromptEnhancement>("image-prompt", request.call, { prompt: request.prompt, images, options: { size: request.size } }, { signal });
         },
         async generateAudio(request, options) {
             return modelAssetUrl(await execute<ModelAsset>("audio", request.call, { prompt: request.prompt, options: request.options }, options));

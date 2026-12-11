@@ -5,6 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@infinite-canvas/plugin
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { CanvasDialog } from "./canvas-dialog";
+import { ImagePromptEnhancementButton } from "@workbench/components/image-prompt-enhancement";
+import { canEnhanceImagePrompt, enhanceImagePrompt } from "@workbench/services/api/image";
 
 import { ModelPicker } from "@workbench/components/model-picker";
 import { defaultConfig, resolveModelForCapability, useConfigStore, useEffectiveConfig, type AiConfig } from "@workbench/stores/use-config-store";
@@ -18,7 +20,7 @@ import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas
 import { CanvasPromptChipInput } from "./canvas-prompt-chip-input";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
 import { CanvasTextSettingsPopover } from "./canvas-text-settings-popover";
-import { type CanvasGenerationMode, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
+import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
 import type { CanvasNodeContext, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { canvasApply, nodeGenerate, nodeStop } from "@infinite-canvas/plugin-sdk/builtin";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
@@ -26,6 +28,8 @@ import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
 import { applyNodeConfigPatch } from "@workbench/lib/canvas/canvas-node-factory";
 import { isNodeGenerationStopped } from "@workbench/lib/canvas/confirm-node-stop";
+import { sourceNodeReferenceImages } from "@workbench/lib/canvas/canvas-generation-helpers";
+import { buildNodeGenerationContext } from "./canvas-node-generation";
 import { CanvasNodeReferenceBar } from "./canvas-node-reference-bar";
 
 export type CanvasNodeGenerationMode = CanvasGenerationMode;
@@ -52,6 +56,8 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
     const hasImageContent = mode === "image" && Boolean(node.metadata?.storageKey || node.metadata?.content);
     const canUseReferences = mentionReferences.some((reference) => reference.nodeId !== node.id && (mode === "audio" ? reference.kind === "text" : mode !== "text" || reference.kind === "text" || reference.kind === "image"));
     const [prompt, setPrompt] = useState(node.metadata?.composerContent ?? node.metadata?.prompt ?? "");
+    const previousEnhancement = node.metadata?.imagePromptEnhancement;
+    const originalPrompt = previousEnhancement?.model === config.model && previousEnhancement.prompt === prompt ? previousEnhancement.originalPrompt : prompt;
     const [expanded, setExpanded] = useState(false);
     const report = (error: unknown) => { if (!ctx.scope.signal.aborted) void toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); };
     const onConfigChange = (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => {
@@ -75,7 +81,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
 
     const updatePrompt = (value: string) => {
         setPrompt(value);
-        onConfigChange(node.id, { composerContent: value });
+        onConfigChange(node.id, { composerContent: value, imagePromptEnhancement: undefined });
     };
 
     const submit = () => {
@@ -102,6 +108,21 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
             onWheel={(event) => event.stopPropagation()}
         >
             <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} onDisconnect={onDisconnectReference} onStartSelection={onStartReferenceSelection} />
+            {mode === "image" && node.type === CanvasNodeType.Image && canEnhanceImagePrompt(config) ? <div className="flex justify-end">
+                <ImagePromptEnhancementButton key={`${node.id}:${config.model}`} disabled={isRunning || !prompt.trim()}
+                    enhance={async (signal) => {
+                        const context = buildNodeGenerationContext(node.id, ctx.getNodes(), ctx.getConnections(), originalPrompt, ctx.scope);
+                        const source = sourceNodeReferenceImages(node, ctx.scope);
+                        const references = [...new Map([...source, ...context.referenceImages].map((image) => [image.id, image])).values()];
+                        return enhanceImagePrompt(config, originalPrompt === prompt ? context.prompt : prompt, references, AbortSignal.any([signal, ctx.scope.signal, context.signal]));
+                    }}
+                    onApply={async (result) => {
+                        const metadata = { composerContent: result.prompt, imagePromptEnhancement: { ...result, model: config.model, originalPrompt } };
+                        await ctx.commands.execute(canvasApply, { ops: [{ type: "update_node", id: node.id, metadata }] }, { scope: ctx.scope });
+                        ctx.scope.signal.throwIfAborted();
+                        setPrompt(result.prompt);
+                    }} />
+            </div> : null}
             <CanvasPromptChipInput
                 value={prompt}
                 references={mentionReferences}

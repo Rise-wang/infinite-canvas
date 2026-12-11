@@ -27,7 +27,7 @@ type RecordsApi = {
     remove: (ids: string[]) => void;
 };
 
-export type LogOptions = { prompt: string; sessionId: string; references: ReferenceImage[]; onStarted?: () => void; onLog?: (log: CreateLog) => void; overrides?: Partial<AiConfig> };
+export type LogOptions = { prompt: string; sessionId: string; references: ReferenceImage[]; onStarted?: () => void; onLog?: (log: CreateLog) => void; overrides?: Partial<AiConfig>; enhancedAspectRatio?: string };
 type ImageOutcome = { image: ImageLog["images"][number] } | { error: string };
 const savingVideoResults = new Set<string>();
 
@@ -172,6 +172,7 @@ export function useCreateGeneration(records: RecordsApi, pageSignal: { current: 
         }
         const count = Math.max(1, Math.min(10, Number(activeConfig.count) || 1));
         const log = buildImageLog(options.prompt, model, activeConfig, options.references, options.sessionId, count);
+        if (!log.references.length && options.enhancedAspectRatio) log.enhancedAspectRatio = options.enhancedAspectRatio;
         options.onLog?.(log);
         if (models.tasks) log.tasks = log.slots.map((slot) => ({ taskId: slot.id }));
         await runImageLog(log, async (slotId, signal) => {
@@ -179,7 +180,7 @@ export function useCreateGeneration(records: RecordsApi, pageSignal: { current: 
             const requestConfig = { ...activeConfig, model, count: "1" };
             const images = log.references.length
                 ? await requestEdit(requestConfig, options.prompt, log.references, requestOptions)
-                : await requestGeneration(requestConfig, options.prompt, requestOptions);
+                : await requestGeneration(requestConfig, options.prompt, { ...requestOptions, enhancedAspectRatio: log.enhancedAspectRatio });
             return images[0].dataUrl;
         }, options.onStarted);
     }
